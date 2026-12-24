@@ -41,6 +41,7 @@ func eeroNeighbor() []discovery.Neighbor {
 type scripted struct {
 	results [][]discovery.Neighbor
 	errs    []error
+	saw     []capture.Heard // what OnEnd reports, for every jack
 	calls   int
 }
 
@@ -49,6 +50,9 @@ func (s *scripted) capture(ctx context.Context, o capture.Options) ([]discovery.
 	s.calls++
 	if o.OnListening != nil {
 		o.OnListening([]capture.Adapter{{Name: "Ethernet", Up: true}})
+	}
+	if o.OnEnd != nil && s.saw != nil {
+		o.OnEnd(s.saw)
 	}
 	var err error
 	if i < len(s.errs) {
@@ -134,6 +138,20 @@ func TestWalkRedoAndResume(t *testing.T) {
 	}
 	a, _ := walk.Open(path)
 	if len(a.Rows) != 2 || a.Rows[0].Jack != "D7" || a.Rows[0].Status != walk.StatusFound || a.Rows[1].Jack != "D8" {
+		t.Errorf("rows %+v", a.Rows)
+	}
+}
+
+func TestWalkNotesWhyAJackWasSilent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.csv")
+	s := &scripted{saw: []capture.Heard{{Adapter: capture.Adapter{Kind: capture.KindWired}}}}
+	w, out := newTestWalker(t, path, "D7\nq\n", s)
+	w.run()
+	if !strings.Contains(out.String(), "✗ D7: no switch heard, no cable link (recorded;") {
+		t.Errorf("output:\n%s", out)
+	}
+	a, _ := walk.Open(path)
+	if len(a.Rows) != 1 || a.Rows[0].Status != walk.StatusNothing || a.Rows[0].Note != "no cable link" {
 		t.Errorf("rows %+v", a.Rows)
 	}
 }

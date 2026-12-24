@@ -37,7 +37,7 @@ The box redraws every second while JackTrace listens. Lines only appear when the
 
 1. Plug the laptop into the jack you want to trace.
 2. Run `jacktrace.exe`. It asks for administrator rights (Windows' packet capture needs them). Double-clicking works; the window stays open until you press Enter.
-3. Wait. Most switches answer within 30 seconds; JackTrace gives up after 2 minutes.
+3. Wait. Most switches answer within 30 seconds; JackTrace gives up after 2 minutes, or after 20 seconds if the cable has no link.
 
 JackTrace stops as soon as it has what the switch is going to send: right away for non-Cisco switches (only Cisco sends CDP), or after giving the other protocol one full interval when a Cisco switch has only been heard on one.
 
@@ -46,11 +46,24 @@ JackTrace stops as soon as it has what the switch is going to send: right away f
 | `--ticket` | Prints a plain block to paste into a helpdesk ticket |
 | `--json` | Prints every announcement as JSON, for scripts |
 | `--adapter <text>` | Only listens on adapters whose name, description or MAC contains `<text>` |
-| `--timeout <time>` | Longest to listen, e.g. `90s` or `3m` (default `2m`) |
+| `--timeout <time>` | Longest to listen, e.g. `90s` or `3m` (default `2m`). Setting it also turns off the 20-second stop for a cable with no link |
 | `-v` | Shows capture details |
 | `--version` | Prints the version |
 
 Exit codes: `0` found a switch · `3` heard nothing · `1` error · `130` stopped with Ctrl+C.
+
+### When nothing answers
+
+JackTrace says what it saw, so you know where to look next:
+
+| It says | What it means |
+|---|---|
+| The cable has no link | Not plugged in, not patched to a switch, or the switch port is off |
+| No wired network adapter | The PC is on Wi-Fi only; plug in a USB network adapter or a dock |
+| A link, but nothing arrived | The port may be blocked by 802.1X or port security |
+| Looks like a virtual machine | The host's virtual switch keeps the announcements; run it on the physical PC |
+| The network card can keep LLDP | Some Intel 700-series cards (X710, XL710, XXV710, X722) answer LLDP themselves |
+| The cable works, but no switch announced itself | CDP and LLDP are off, or an unmanaged switch, hub or phone is in between |
 
 ## Walk mode: audit a whole floor
 
@@ -71,6 +84,7 @@ Jack label [Enter = R114-02, r = redo R114-01, q = done]:
 - **Labels count up for you:** `R114-09` → `R114-10`, `2-114A` → `2-114B`. Press Enter to accept, type your own, `r` to redo the last jack, `q` to finish.
 - **Saved after every jack.** Closing the window or a dead battery never loses work. Run the same command again to carry on where you stopped.
 - **Flags mix-ups:** a jack that lands on a port already recorded gets a warning and a note in the file.
+- **Says why a jack was silent:** the `note` column tells a dead jack (`no cable link`) from a live one whose switch said nothing.
 - **Opens cleanly in Excel,** one row per jack: `jack, status, switch, port, port_description, vlan, voice_vlan, mgmt_ip, poe_w, link, model, via, adapter, heard_at, note`. If the file is open in Excel when JackTrace saves, it keeps your results and saves again after the next jack.
 
 Tip: Excel can turn a port like `1/3` into a date. Use Data → From Text/CSV and set the port column to Text.
@@ -86,7 +100,6 @@ Managed switches announce themselves on every port, every 30 to 60 seconds, usin
 
 ## Planned
 
-- Plain-English hints for more "nothing heard" cases (NICs that swallow LLDP, VMs, and so on)
 - Npcap support for faster live capture when it's already installed
 - A small window for people who'd rather not use a terminal
 

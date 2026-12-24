@@ -84,15 +84,20 @@ func runTrace(args []string) int {
 	defer stop()
 
 	live := report.NewLive(os.Stderr, errANSI, !noColor && errANSI, version, *timeout)
-	var listenedOn []capture.Adapter
+	var saw []capture.Heard
+	var began time.Time
 	opt := capture.Options{
 		Timeout: *timeout,
 		Done:    capture.Settled,
 		OnListening: func(as []capture.Adapter) {
-			listenedOn = as
+			began = time.Now()
 			live.Listening(upLabels(as))
 		},
 		OnHeard: live.Heard,
+		OnEnd:   func(hs []capture.Heard) { saw = hs },
+	}
+	if !given(fs, "timeout") { // someone who asked for a time gets all of it
+		opt.NoCableAfter = noCableAfter
 	}
 	if *adapter != "" {
 		want := strings.ToLower(*adapter)
@@ -135,31 +140,49 @@ func runTrace(args []string) int {
 		ui.fail(explain(err, *adapter))
 		return exitError
 	case len(ports) == 0:
-		ui.hint(nothingHeard(listenedOn, *timeout))
+		ui.hint(whySilent(saw, *adapter != "", time.Since(began), *timeout).full)
 		return exitNothing
 	}
 	return exitFound
 }
 
-// upLabels lists the adapters with a link, or all of them if none report one (the link state
-// lookup can fail; better to show something than nothing). With several adapters it uses just
-// the connection names ("Ethernet", "Wi-Fi") so they fit in the box.
+// given reports whether the user set a flag, rather than leaving its default.
+func given(fs *flag.FlagSet, name string) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
+}
+
+// upLabels lists the adapters to show in the box: the wired ones with a link. If there are none
+// it falls back to anything with a link, then to every adapter (the link state lookup can fail;
+// better to show something than nothing). With several adapters it uses just the connection names
+// ("Ethernet", "Ethernet 2") so they fit in the box.
 func upLabels(as []capture.Adapter) []string {
-	var up, all []string
-	for _, a := range as {
-		l := report.ShortLabel(a.Label())
-		if len(as) > 1 && a.Name != "" {
-			l = a.Name
+	pick := as
+	for _, want := range []func(capture.Adapter) bool{
+		func(a capture.Adapter) bool { return a.Up && a.Wired() },
+		func(a capture.Adapter) bool { return a.Up },
+	} {
+		var some []capture.Adapter
+		for _, a := range as {
+			if want(a) {
+				some = append(some, a)
+			}
 		}
-		all = append(all, l)
-		if a.Up {
-			up = append(up, l)
+		if len(some) > 0 {
+			pick = some
+			break
 		}
 	}
-	if len(up) == 0 {
-		return all
+	var out []string
+	for _, a := range pick {
+		if len(pick) > 1 && a.Name != "" {
+			out = append(out, a.Name)
+		} else {
+			out = append(out, report.ShortLabel(a.Label()))
+		}
 	}
-	return up
+	return out
 }
 
 func explain(err error, adapter string) string {
@@ -170,31 +193,6 @@ func explain(err error, adapter string) string {
 		return "JackTrace runs on Windows 10 (1809 or later) and Windows 11."
 	}
 	return err.Error()
-}
-
-func nothingHeard(as []capture.Adapter, timeout time.Duration) string {
-	anyUp := false
-	for _, a := range as {
-		anyUp = anyUp || a.Up
-	}
-	if !anyUp {
-		return "No network adapter has a link. Check that the cable is plugged in at both ends and the jack is live."
-	}
-	return fmt.Sprintf("No switch announced itself in %s. Likely causes:\n"+
-		"  • CDP and LLDP are turned off on that switch or port\n"+
-		"  • an unmanaged switch, hub or phone sits between this jack and the switch\n"+
-		"  • the jack goes to a router or home mesh unit that doesn't announce itself", human(timeout))
-}
-
-// human renders 2m as "2 minutes" and anything else the way Go does ("45s", "1m30s").
-func human(d time.Duration) string {
-	switch {
-	case d == time.Minute:
-		return "1 minute"
-	case d > 0 && d%time.Minute == 0:
-		return fmt.Sprintf("%d minutes", d/time.Minute)
-	}
-	return d.String()
 }
 
 type ui struct {

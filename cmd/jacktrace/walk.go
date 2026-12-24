@@ -69,6 +69,9 @@ func runWalk(args []string) int {
 	}
 
 	opt := capture.Options{Timeout: *timeout, Done: capture.Settled}
+	if !given(fs, "timeout") {
+		opt.NoCableAfter = noCableAfter
+	}
 	if *adapter != "" {
 		want := strings.ToLower(*adapter)
 		opt.Adapter = func(a capture.Adapter) bool {
@@ -195,8 +198,14 @@ func (w *walker) trace(label string) (code int, stop bool) {
 
 	live := w.newLive()
 	opt := w.opt
-	opt.OnListening = func(as []capture.Adapter) { live.Listening(upLabels(as)) }
+	var saw []capture.Heard
+	began := time.Now()
+	opt.OnListening = func(as []capture.Adapter) {
+		began = time.Now()
+		live.Listening(upLabels(as))
+	}
 	opt.OnHeard = live.Heard
+	opt.OnEnd = func(hs []capture.Heard) { saw = hs }
 	ctx, cancel := w.notify(context.Background())
 	heard, err := w.capture(ctx, opt)
 	cancel()
@@ -215,8 +224,14 @@ func (w *walker) trace(label string) (code int, stop bool) {
 	at := w.now()
 	ports := report.Merge(heard)
 	if len(ports) == 0 {
-		w.audit.Put(label, walk.Nothing(label, at))
-		fmt.Fprintf(w.out, "%s✗ %s%s: no switch heard (recorded; type r to try it again)\n", c.bad, label, c.reset)
+		row := walk.Nothing(label, at)
+		row.Note = whySilent(saw, opt.Adapter != nil, time.Since(began), opt.Timeout).brief
+		w.audit.Put(label, row)
+		why := ""
+		if row.Note != "" {
+			why = ", " + row.Note
+		}
+		fmt.Fprintf(w.out, "%s✗ %s%s: no switch heard%s (recorded; type r to try it again)\n", c.bad, label, c.reset, why)
 	} else {
 		var rows []walk.Row
 		for _, p := range ports {

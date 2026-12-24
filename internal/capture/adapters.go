@@ -15,6 +15,7 @@ type Adapter struct {
 	MAC         string // aa:bb:cc:dd:ee:ff
 	IfIndex     int
 	Up          bool
+	Kind        Kind
 }
 
 // Label is how an adapter is shown to people: "Ethernet (Intel(R) Ethernet Controller (3) I225-V)".

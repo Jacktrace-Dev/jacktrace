@@ -69,11 +69,17 @@ type Options struct {
 	OnListening func([]Adapter)
 	// OnHeard is called with everything heard so far each time new announcements are decoded.
 	OnHeard func([]discovery.Neighbor)
+	// OnEnd is called once, when listening is over, with what each adapter saw.
+	OnEnd func([]Heard)
+	// NoCableAfter ends the capture early if no wired adapter has had a link by then. Zero means
+	// keep listening regardless.
+	NoCableAfter time.Duration
 	// Logf receives progress messages. Nil discards them.
 	Logf func(format string, args ...any)
 
 	runner  Runner      // nil means the real pktmon
 	lookup  ifaceLookup // nil means net.InterfaceByIndex
+	link    linkLookup  // nil means asking Windows
 	tempDir string      // "" means the OS temp dir
 }
 
@@ -89,6 +95,9 @@ func Capture(ctx context.Context, opt Options) ([]discovery.Neighbor, error) {
 	}
 	if opt.lookup == nil {
 		opt.lookup = netLookup
+	}
+	if opt.link == nil {
+		opt.link = systemLink
 	}
 	if opt.Poll <= 0 {
 		opt.Poll = time.Second
@@ -198,9 +207,23 @@ func (s *session) run(ctx context.Context) (result []discovery.Neighbor, err err
 	}
 
 	var start time.Time
+	var links *linkWatch
+	defer func() {
+		if links != nil && s.opt.OnEnd != nil {
+			links.update()
+			for _, h := range links.seen {
+				s.opt.Logf("%s: %s, link=%v, %d frames arrived (counted=%v)", h.Label(), h.Kind, h.HadLink, h.Frames, h.Counted)
+			}
+			s.opt.OnEnd(links.seen)
+		}
+	}()
 	deadline := time.Now().Add(s.opt.Timeout)
 	done := func() bool {
-		return s.opt.Done != nil && len(s.found) > 0 && s.opt.Done(s.results(), time.Since(start))
+		if len(s.found) == 0 {
+			links.update()
+			return links.noCable(time.Since(start), s.opt.NoCableAfter)
+		}
+		return s.opt.Done != nil && s.opt.Done(s.results(), time.Since(start))
 	}
 	for round := 1; ; round++ {
 		etl := filepath.Join(s.dir, fmt.Sprintf("round%d.etl", round))
@@ -213,6 +236,7 @@ func (s *session) run(ctx context.Context) (result []discovery.Neighbor, err err
 		if round == 1 {
 			start = time.Now()
 			deadline = start.Add(s.opt.Timeout)
+			links = newLinkWatch(s.opt.link, s.adapters)
 			if s.opt.OnListening != nil {
 				s.opt.OnListening(s.adapters)
 			}

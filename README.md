@@ -17,7 +17,7 @@ JackTrace is a free, open-source tool for IT techs. Plug a Windows laptop into a
 ```
 C:\> jacktrace
 
-┌─ JackTrace v0.2.1 ───────────────────────────┐
+┌─ JackTrace v0.2.2 ───────────────────────────┐
 │ heard IDF2-ACCESS-01 via LLDP · checking fo… │
 │ ██████████░░░░░░░░  0:34 / 2:00              │
 └──────────────────────────────────────────────┘

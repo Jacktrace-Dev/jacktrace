@@ -14,7 +14,7 @@
       "0409": {
         "identity": {
           "name": "JackTrace",
-          "version": "0.2.1.0"
+          "version": "0.2.2.0"
         },
         "description": "JackTrace: which switch port is this jack?",
         "minimum-os": "win10",
@@ -38,22 +38,22 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "0.2.1.0",
-          "product_version": "0.2.1.0"
+          "file_version": "0.2.2.0",
+          "product_version": "0.2.2.0"
         },
         "info": {
           "0409": {
             "Comments": "Listens for CDP and LLDP to find the switch port a network jack is patched to.",
             "CompanyName": "JackTrace",
             "FileDescription": "JackTrace",
-            "FileVersion": "0.2.1",
+            "FileVersion": "0.2.2",
             "InternalName": "jacktrace",
             "LegalCopyright": "Copyright (c) 2026 JackTrace contributors. MIT License.",
             "LegalTrademarks": "",
             "OriginalFilename": "jacktrace.exe",
             "PrivateBuild": "",
             "ProductName": "JackTrace",
-            "ProductVersion": "0.2.1",
+            "ProductVersion": "0.2.2",
             "SpecialBuild": ""
           }
         }
